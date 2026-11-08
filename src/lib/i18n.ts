@@ -14,6 +14,7 @@ export const es = {
     skills: "Habilidades",
     certifications: "Certificaciones",
     projects: "Proyectos",
+    contact: "Contacto",
   },
   contact: {
     title: "Ponte en contacto",
@@ -201,6 +202,7 @@ export const en: Dict = {
     skills: "Skills",
     certifications: "Certifications",
     projects: "Projects",
+    contact: "Contact",
   },
   contact: {
     title: "Get in touch",

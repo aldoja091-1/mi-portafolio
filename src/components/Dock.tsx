@@ -10,7 +10,7 @@ import {
   useSpring,
   useTransform,
 } from "framer-motion";
-import { Award, Briefcase, FolderKanban, House, Sparkles, type LucideIcon } from "lucide-react";
+import { Award, Briefcase, FolderKanban, House, Mail, Sparkles, type LucideIcon } from "lucide-react";
 
 export type DockLabels = {
   label: string;
@@ -19,6 +19,7 @@ export type DockLabels = {
   skills: string;
   certifications: string;
   projects: string;
+  contact: string;
 };
 
 // id = id de la <section> en page.tsx
@@ -28,6 +29,7 @@ const ITEMS: { id: string; key: Exclude<keyof DockLabels, "label">; Icon: Lucide
   { id: "habilidades", key: "skills", Icon: Sparkles },
   { id: "certificaciones", key: "certifications", Icon: Award },
   { id: "proyectos", key: "projects", Icon: FolderKanban },
+  { id: "contacto", key: "contact", Icon: Mail },
 ];
 
 const BASE = 40; // tamaño del icono en reposo (px)
@@ -125,7 +127,17 @@ export default function Dock({ labels }: { labels: DockLabels }) {
       { rootMargin: "-45% 0px -50% 0px" }
     );
     els.forEach((el) => io.observe(el));
-    return () => io.disconnect();
+    // El footer es la última sección y quizá nunca llegue al centro: al tocar fondo, se marca
+    const atBottom = () => {
+      if (window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 4) {
+        setActive(ITEMS[ITEMS.length - 1].id);
+      }
+    };
+    window.addEventListener("scroll", atBottom, { passive: true });
+    return () => {
+      io.disconnect();
+      window.removeEventListener("scroll", atBottom);
+    };
   }, []);
 
   return (

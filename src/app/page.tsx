@@ -7,13 +7,14 @@ import {
   useRef,
   useState,
   useSyncExternalStore,
-  type PointerEvent as ReactPointerEvent,
+  type MouseEvent as ReactMouseEvent,
   type ReactNode,
 } from "react";
 import {
   AnimatePresence,
   animate,
   motion,
+  type MotionValue,
   type PanInfo,
   useAnimationFrame,
   useMotionTemplate,
@@ -146,6 +147,53 @@ function Thumb({ cert, onOpen }: { cert: Cert; onOpen: () => void }) {
   );
 }
 
+/* ───────────── Tilt 3D (Experiencia y Próximos proyectos) ───────────── */
+// Inclina la tarjeta hacia el cursor (máx. `max` grados) con un reflejo de luz que lo sigue.
+// El padre debe tener perspectiva, p. ej. [perspective:1000px].
+function useTilt(max: number) {
+  const reduce = useReducedMotion();
+  const px = useMotionValue(0); // posición del cursor de -0.5 a 0.5
+  const py = useMotionValue(0);
+  const spring = { stiffness: 220, damping: 20, mass: 0.6 };
+  const rotateX = useSpring(useTransform(py, [-0.5, 0.5], [max, -max]), spring);
+  const rotateY = useSpring(useTransform(px, [-0.5, 0.5], [-max, max]), spring);
+  const glareX = useTransform(px, [-0.5, 0.5], ["0%", "100%"]);
+  const glareY = useTransform(py, [-0.5, 0.5], ["0%", "100%"]);
+  const glare = useMotionTemplate`radial-gradient(circle at ${glareX} ${glareY}, rgba(255,255,255,0.28), transparent 55%)`;
+
+  const onMouseMove = (e: ReactMouseEvent<HTMLDivElement>) => {
+    if (reduce) return;
+    const r = e.currentTarget.getBoundingClientRect();
+    px.set((e.clientX - r.left) / r.width - 0.5);
+    py.set((e.clientY - r.top) / r.height - 0.5);
+  };
+  const onMouseLeave = () => {
+    px.set(0);
+    py.set(0);
+  };
+
+  return {
+    glare,
+    bind: {
+      onMouseMove,
+      onMouseLeave,
+      style: { rotateX, rotateY, transformStyle: "preserve-3d" as const },
+      whileHover: reduce ? undefined : { scale: 1.02 },
+      transition: { type: "spring" as const, stiffness: 300, damping: 22 },
+    },
+  };
+}
+
+function TiltGlare({ glare }: { glare: MotionValue<string> }) {
+  return (
+    <motion.div
+      aria-hidden
+      style={{ background: glare }}
+      className="pointer-events-none absolute inset-0 opacity-0 transition-opacity duration-300 group-hover:opacity-100"
+    />
+  );
+}
+
 /* ───────────── Experiencia con imagen ───────────── */
 const EXP_IMAGES = [
   "/experiencia/procesos.jpg",
@@ -167,12 +215,14 @@ function ExpCard({
   const [broken, setBroken] = useState(false);
   const { scrollYProgress } = useScroll({ target: ref, offset: ["start end", "end start"] });
   const y = useTransform(scrollYProgress, [0, 1], ["-8%", "8%"]);
+  const tilt = useTilt(5); // un poco más sutil que en proyectos: la imagen es más grande
   return (
     <div className="grid items-center gap-8 md:grid-cols-2 md:gap-16">
-      <Reveal className={flip ? "md:order-2" : ""}>
-        <div
+      <Reveal className={`[perspective:1200px] ${flip ? "md:order-2" : ""}`}>
+        <motion.div
           ref={ref}
-          className={`relative aspect-[4/3] overflow-hidden ${glass} bg-gradient-to-br from-neutral-300/60 to-neutral-100/20 dark:from-white/10 dark:to-transparent`}
+          {...tilt.bind}
+          className={`group relative aspect-[4/3] overflow-hidden ${glass} bg-gradient-to-br from-neutral-300/60 to-neutral-100/20 transition-shadow duration-300 hover:shadow-2xl hover:shadow-black/10 dark:from-white/10 dark:to-transparent`}
         >
           {!broken && (
             <motion.div style={{ y }} className="absolute -inset-[10%]">
@@ -186,7 +236,8 @@ function ExpCard({
               />
             </motion.div>
           )}
-        </div>
+          <TiltGlare glare={tilt.glare} />
+        </motion.div>
       </Reveal>
       <Reveal delay={0.1}>
         <p className="text-sm font-medium text-blue-600 dark:text-blue-400">{item.tag}</p>
@@ -383,38 +434,12 @@ function ProjectTile({
   className: string;
 }) {
   const [broken, setBroken] = useState(false);
-  const reduce = useReducedMotion();
-
-  // Tilt 3D: posición del cursor dentro de la tarjeta, de -0.5 a 0.5
-  const px = useMotionValue(0);
-  const py = useMotionValue(0);
-  const spring = { stiffness: 220, damping: 20, mass: 0.6 };
-  const rotateX = useSpring(useTransform(py, [-0.5, 0.5], [7, -7]), spring);
-  const rotateY = useSpring(useTransform(px, [-0.5, 0.5], [-7, 7]), spring);
-  // Reflejo de luz que sigue al cursor
-  const glareX = useTransform(px, [-0.5, 0.5], ["0%", "100%"]);
-  const glareY = useTransform(py, [-0.5, 0.5], ["0%", "100%"]);
-  const glare = useMotionTemplate`radial-gradient(circle at ${glareX} ${glareY}, rgba(255,255,255,0.28), transparent 55%)`;
-
-  const onMove = (e: ReactPointerEvent<HTMLDivElement>) => {
-    if (reduce || e.pointerType !== "mouse") return;
-    const r = e.currentTarget.getBoundingClientRect();
-    px.set((e.clientX - r.left) / r.width - 0.5);
-    py.set((e.clientY - r.top) / r.height - 0.5);
-  };
-  const onLeave = () => {
-    px.set(0);
-    py.set(0);
-  };
+  const tilt = useTilt(7);
 
   return (
     <Reveal delay={delay} className={`[perspective:1000px] ${className}`}>
       <motion.div
-        onPointerMove={onMove}
-        onPointerLeave={onLeave}
-        style={{ rotateX, rotateY, transformStyle: "preserve-3d" }}
-        whileHover={reduce ? undefined : { scale: 1.02 }}
-        transition={{ type: "spring", stiffness: 300, damping: 22 }}
+        {...tilt.bind}
         className={`group relative h-full overflow-hidden ${glass} transition-shadow duration-300 hover:shadow-2xl hover:shadow-black/10`}
       >
         <div className="absolute inset-0 bg-gradient-to-br from-neutral-300/60 to-neutral-100/20 dark:from-white/10 dark:to-transparent" />
@@ -428,11 +453,7 @@ function ProjectTile({
             onError={() => setBroken(true)}
           />
         )}
-        <motion.div
-          aria-hidden
-          style={{ background: glare }}
-          className="pointer-events-none absolute inset-0 opacity-0 transition-opacity duration-300 group-hover:opacity-100"
-        />
+        <TiltGlare glare={tilt.glare} />
         <p className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/70 to-transparent p-4 text-sm font-medium text-white">
           {label}
         </p>
