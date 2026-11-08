@@ -1,19 +1,35 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type PointerEvent as ReactPointerEvent,
+  type ReactNode,
+} from "react";
 import {
   AnimatePresence,
   animate,
   motion,
   type PanInfo,
   useAnimationFrame,
+  useMotionTemplate,
   useMotionValue,
   useReducedMotion,
   useScroll,
+  useSpring,
   useTransform,
+  useVelocity,
 } from "framer-motion";
 import Image from "next/image";
+import { useTheme } from "next-themes";
+import { Copy, Moon, Sun } from "lucide-react";
 import { dict, type Lang } from "@/lib/i18n";
+import Dock from "@/components/Dock";
+import Toast, { type ToastData } from "@/components/Toast";
 
 type Dict = (typeof dict)[Lang];
 
@@ -367,23 +383,170 @@ function ProjectTile({
   className: string;
 }) {
   const [broken, setBroken] = useState(false);
+  const reduce = useReducedMotion();
+
+  // Tilt 3D: posición del cursor dentro de la tarjeta, de -0.5 a 0.5
+  const px = useMotionValue(0);
+  const py = useMotionValue(0);
+  const spring = { stiffness: 220, damping: 20, mass: 0.6 };
+  const rotateX = useSpring(useTransform(py, [-0.5, 0.5], [7, -7]), spring);
+  const rotateY = useSpring(useTransform(px, [-0.5, 0.5], [-7, 7]), spring);
+  // Reflejo de luz que sigue al cursor
+  const glareX = useTransform(px, [-0.5, 0.5], ["0%", "100%"]);
+  const glareY = useTransform(py, [-0.5, 0.5], ["0%", "100%"]);
+  const glare = useMotionTemplate`radial-gradient(circle at ${glareX} ${glareY}, rgba(255,255,255,0.28), transparent 55%)`;
+
+  const onMove = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (reduce || e.pointerType !== "mouse") return;
+    const r = e.currentTarget.getBoundingClientRect();
+    px.set((e.clientX - r.left) / r.width - 0.5);
+    py.set((e.clientY - r.top) / r.height - 0.5);
+  };
+  const onLeave = () => {
+    px.set(0);
+    py.set(0);
+  };
+
   return (
-    <Reveal delay={delay} className={`group relative overflow-hidden ${glass} ${className}`}>
-      <div className="absolute inset-0 bg-gradient-to-br from-neutral-300/60 to-neutral-100/20 dark:from-white/10 dark:to-transparent" />
-      {!broken && (
-        <Image
-          src={src}
-          alt={label}
-          fill
-          sizes="(min-width:768px) 40vw, 50vw"
-          className="object-cover transition duration-500 group-hover:scale-105"
-          onError={() => setBroken(true)}
+    <Reveal delay={delay} className={`[perspective:1000px] ${className}`}>
+      <motion.div
+        onPointerMove={onMove}
+        onPointerLeave={onLeave}
+        style={{ rotateX, rotateY, transformStyle: "preserve-3d" }}
+        whileHover={reduce ? undefined : { scale: 1.02 }}
+        transition={{ type: "spring", stiffness: 300, damping: 22 }}
+        className={`group relative h-full overflow-hidden ${glass} transition-shadow duration-300 hover:shadow-2xl hover:shadow-black/10`}
+      >
+        <div className="absolute inset-0 bg-gradient-to-br from-neutral-300/60 to-neutral-100/20 dark:from-white/10 dark:to-transparent" />
+        {!broken && (
+          <Image
+            src={src}
+            alt={label}
+            fill
+            sizes="(min-width:768px) 40vw, 50vw"
+            className="object-cover transition duration-500 group-hover:scale-105"
+            onError={() => setBroken(true)}
+          />
+        )}
+        <motion.div
+          aria-hidden
+          style={{ background: glare }}
+          className="pointer-events-none absolute inset-0 opacity-0 transition-opacity duration-300 group-hover:opacity-100"
         />
-      )}
-      <p className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/70 to-transparent p-4 text-sm font-medium text-white">
-        {label}
-      </p>
+        <p className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/70 to-transparent p-4 text-sm font-medium text-white">
+          {label}
+        </p>
+      </motion.div>
     </Reveal>
+  );
+}
+
+/* ───────────── Fondos con parallax ───────────── */
+// Los círculos difuminados se desplazan a distinta "profundidad" según la posición
+// del scroll, y reaccionan un poco a su velocidad (se estiran al hacer scroll rápido).
+function ParallaxBlobs() {
+  const ref = useRef<HTMLDivElement>(null);
+  const reduce = useReducedMotion();
+  const { scrollY, scrollYProgress } = useScroll({ target: ref, offset: ["start end", "end start"] });
+  const velocity = useSpring(useVelocity(scrollY), { stiffness: 120, damping: 40 });
+  const kick = useTransform(velocity, [-2500, 2500], [-1, 1], { clamp: true });
+
+  // profundidad (px a lo largo de toda la sección) + inercia (px extra según la velocidad)
+  const offset = (depth: number, inertia: number) =>
+    reduce ? 0 : scrollYProgress.get() * depth + kick.get() * inertia;
+  const y1 = useTransform(() => offset(-260, 40));
+  const y2 = useTransform(() => offset(180, -60));
+  const y3 = useTransform(() => offset(-140, 80));
+
+  return (
+    <div ref={ref} aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden">
+      <motion.div style={{ y: y1 }} className="absolute -left-40 top-[10%] h-[32rem] w-[32rem] rounded-full bg-blue-500/20 blur-3xl" />
+      <motion.div style={{ y: y2 }} className="absolute -right-40 top-[45%] h-[36rem] w-[36rem] rounded-full bg-violet-500/20 blur-3xl" />
+      <motion.div style={{ y: y3 }} className="absolute -left-20 bottom-[10%] h-[30rem] w-[30rem] rounded-full bg-cyan-400/20 blur-3xl" />
+    </div>
+  );
+}
+
+/* ───────────── Botón de tema claro / oscuro ───────────── */
+const noopSubscribe = () => () => {};
+
+function ThemeToggle({ labels }: { labels: Dict["nav"] }) {
+  const { resolvedTheme, setTheme } = useTheme();
+  // El tema solo se conoce en el cliente: antes de montar se muestra un icono neutro
+  const mounted = useSyncExternalStore(noopSubscribe, () => true, () => false);
+  const isDark = mounted && resolvedTheme === "dark";
+
+  return (
+    <button
+      type="button"
+      onClick={() => setTheme(isDark ? "light" : "dark")}
+      aria-label={isDark ? labels.themeLight : labels.themeDark}
+      className="relative flex h-[34px] w-[34px] items-center justify-center overflow-hidden rounded-full border border-black/10 bg-white/60 backdrop-blur-xl transition hover:bg-white/90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-500 dark:border-white/15 dark:bg-white/10 dark:hover:bg-white/20"
+    >
+      <AnimatePresence mode="wait" initial={false}>
+        {mounted && (
+          <motion.span
+            key={isDark ? "moon" : "sun"}
+            initial={{ rotate: -90, scale: 0, opacity: 0 }}
+            animate={{ rotate: 0, scale: 1, opacity: 1 }}
+            exit={{ rotate: 90, scale: 0, opacity: 0 }}
+            transition={{ type: "spring", stiffness: 300, damping: 20 }}
+            className="flex"
+          >
+            {isDark ? <Moon aria-hidden className="h-4 w-4" /> : <Sun aria-hidden className="h-4 w-4" />}
+          </motion.span>
+        )}
+      </AnimatePresence>
+    </button>
+  );
+}
+
+/* ───────────── Contacto ───────────── */
+const EMAIL = "justo-alonso@hotmail.com";
+
+function ContactFooter({ t, onCopied }: { t: Dict; onCopied: () => void }) {
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(EMAIL);
+      onCopied();
+    } catch {
+      // Sin permiso de portapapeles: abre el cliente de correo como alternativa
+      window.location.href = `mailto:${EMAIL}`;
+    }
+  };
+
+  return (
+    <footer id="contacto" className="relative z-10 mx-auto max-w-6xl px-6 pb-36 pt-16 md:pb-32">
+      <Reveal>
+        <div className={`${glass} relative overflow-hidden px-6 py-16 text-center md:px-12 md:py-24`}>
+          <div
+            aria-hidden
+            className="pointer-events-none absolute left-1/2 top-0 h-64 w-[40rem] -translate-x-1/2 -translate-y-1/2 rounded-full bg-blue-500/20 blur-3xl"
+          />
+          <h2 className="relative text-4xl font-semibold tracking-tight md:text-6xl">{t.contact.title}</h2>
+          <motion.button
+            type="button"
+            onClick={copy}
+            whileHover={{ scale: 1.02 }}
+            whileTap={{ scale: 0.97 }}
+            transition={{ type: "spring", stiffness: 400, damping: 22 }}
+            className="group relative mt-10 inline-flex max-w-full items-center gap-3 rounded-full px-2 py-1 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-500"
+          >
+            <span className="break-all bg-gradient-to-r from-blue-600 via-violet-600 to-cyan-500 bg-clip-text text-2xl font-semibold tracking-tight text-transparent sm:text-4xl md:text-5xl dark:from-blue-400 dark:via-violet-400 dark:to-cyan-300">
+              {EMAIL}
+            </span>
+            <Copy
+              aria-hidden
+              className="h-5 w-5 shrink-0 text-neutral-400 transition group-hover:text-neutral-700 md:h-6 md:w-6 dark:group-hover:text-neutral-200"
+            />
+          </motion.button>
+          <p className="relative mt-4 text-sm text-neutral-500">{t.contact.hint}</p>
+        </div>
+      </Reveal>
+      <p className="mt-12 text-center text-sm text-neutral-500">
+        © {new Date().getFullYear()} {t.footer}
+      </p>
+    </footer>
   );
 }
 
@@ -436,7 +599,7 @@ function Hero({ t }: { t: Dict }) {
   const outroY = useTransform(scrollYProgress, [0.45, 0.8], [40, 0]);
 
   return (
-    <section ref={ref} className="relative h-[200vh]">
+    <section id="inicio" ref={ref} className="relative h-[200vh]">
       <div className="sticky top-0 flex h-screen items-center justify-center overflow-hidden">
         {/* Fondo negro inicial (barras si la pantalla no es 16:9); se desvanece al hacer scroll */}
         <motion.div aria-hidden style={{ opacity: bgOpacity }} className="absolute inset-0 bg-black" />
@@ -511,6 +674,8 @@ export default function Page() {
   const [tab, setTab] = useState<CertCat>("industria");
   const [openIdx, setOpenIdx] = useState<number | null>(null);
   const [dir, setDir] = useState(0);
+  const [toast, setToast] = useState<ToastData>(null);
+  const closeToast = useCallback(() => setToast(null), []);
   const t = dict[lang];
 
   // Certificados de la pestaña activa: el visor navega solo dentro de esta lista
@@ -561,23 +726,25 @@ export default function Page() {
 
       <header className="fixed inset-x-0 top-0 z-50 flex items-center justify-between px-5 py-4">
         <span className="text-sm font-semibold tracking-tight">AJA</span>
-        <button
-          onClick={() => setLang(lang === "es" ? "en" : "es")}
-          aria-label={t.nav.toggleLabel}
-          className="rounded-full border border-black/10 bg-white/60 px-4 py-1.5 text-sm font-medium backdrop-blur-xl transition hover:bg-white/90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-500 dark:border-white/15 dark:bg-white/10 dark:hover:bg-white/20"
-        >
-          {t.nav.toggle}
-        </button>
+        <div className="flex items-center gap-2">
+          <ThemeToggle labels={t.nav} />
+          <button
+            onClick={() => setLang(lang === "es" ? "en" : "es")}
+            aria-label={t.nav.toggleLabel}
+            className="rounded-full border border-black/10 bg-white/60 px-4 py-1.5 text-sm font-medium backdrop-blur-xl transition hover:bg-white/90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-500 dark:border-white/15 dark:bg-white/10 dark:hover:bg-white/20"
+          >
+            {t.nav.toggle}
+          </button>
+        </div>
       </header>
+
+      <Dock labels={t.dock} />
+      <Toast toast={toast} onClose={closeToast} />
 
       <Hero t={t} />
 
       <div className="relative">
-        <div aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden">
-          <div className="absolute -left-40 top-[10%] h-[32rem] w-[32rem] rounded-full bg-blue-500/20 blur-3xl" />
-          <div className="absolute -right-40 top-[45%] h-[36rem] w-[36rem] rounded-full bg-violet-500/20 blur-3xl" />
-          <div className="absolute -left-20 bottom-[10%] h-[30rem] w-[30rem] rounded-full bg-cyan-400/20 blur-3xl" />
-        </div>
+        <ParallaxBlobs />
 
         <div className="relative z-10 mx-auto max-w-6xl px-6">
           {/* Experiencia */}
@@ -591,7 +758,7 @@ export default function Page() {
           </section>
 
           {/* Habilidades — bento de badges */}
-          <section className="py-32">
+          <section id="habilidades" className="py-32">
             <SectionTitle>{t.skills.title}</SectionTitle>
             <div className="grid gap-4 md:grid-cols-6">
               {t.skills.cats.map((c, i) => (
@@ -615,7 +782,7 @@ export default function Page() {
           </section>
 
           {/* Certificaciones — tabs + lightbox */}
-          <section className="py-32">
+          <section id="certificaciones" className="py-32">
             <SectionTitle>{t.learn.title}</SectionTitle>
             <Reveal>
               <p className="mb-6 text-neutral-500">
@@ -682,7 +849,7 @@ export default function Page() {
           </section>
 
           {/* Próximos proyectos */}
-          <section className="py-32">
+          <section id="proyectos" className="py-32">
             <div className="mb-12 flex items-end justify-between gap-4">
               <Reveal>
                 <h2 className="text-4xl font-semibold tracking-tight md:text-6xl">{t.blog.title}</h2>
@@ -699,9 +866,7 @@ export default function Page() {
           </section>
         </div>
 
-        <footer className="relative z-10 py-12 text-center text-sm text-neutral-500">
-          © {new Date().getFullYear()} {t.footer}
-        </footer>
+        <ContactFooter t={t} onCopied={() => setToast({ id: Date.now(), message: t.contact.copied })} />
       </div>
 
       {/* Visor de certificados */}

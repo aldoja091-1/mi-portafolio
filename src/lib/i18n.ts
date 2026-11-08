@@ -1,5 +1,25 @@
 export const es = {
-  nav: { toggle: "EN", toggleLabel: "Switch to English", prev: "Anterior", next: "Siguiente" },
+  nav: {
+    toggle: "EN",
+    toggleLabel: "Switch to English",
+    prev: "Anterior",
+    next: "Siguiente",
+    themeLight: "Cambiar a modo claro",
+    themeDark: "Cambiar a modo oscuro",
+  },
+  dock: {
+    label: "Navegación de secciones",
+    home: "Inicio",
+    experience: "Experiencia",
+    skills: "Habilidades",
+    certifications: "Certificaciones",
+    projects: "Proyectos",
+  },
+  contact: {
+    title: "Ponte en contacto",
+    hint: "Haz clic para copiar el correo",
+    copied: "Correo copiado",
+  },
   hero: {
     name: "Aldo Justo Alonso",
     role: "Ingeniero Mecatrónico | Procesos, Calidad, Mejora Continua y Automatización",
@@ -166,7 +186,27 @@ export const es = {
 export type Dict = typeof es;
 
 export const en: Dict = {
-  nav: { toggle: "ES", toggleLabel: "Cambiar a español", prev: "Previous", next: "Next" },
+  nav: {
+    toggle: "ES",
+    toggleLabel: "Cambiar a español",
+    prev: "Previous",
+    next: "Next",
+    themeLight: "Switch to light mode",
+    themeDark: "Switch to dark mode",
+  },
+  dock: {
+    label: "Section navigation",
+    home: "Home",
+    experience: "Experience",
+    skills: "Skills",
+    certifications: "Certifications",
+    projects: "Projects",
+  },
+  contact: {
+    title: "Get in touch",
+    hint: "Click to copy the email",
+    copied: "Email copied",
+  },
   hero: {
     name: "Aldo Justo Alonso",
     role: "Mechatronics Engineer | Processes, Quality, Continuous Improvement & Automation",
