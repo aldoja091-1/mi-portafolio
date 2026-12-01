@@ -3,6 +3,7 @@
 import {
   useCallback,
   useEffect,
+  useId,
   useMemo,
   useRef,
   useState,
@@ -12,11 +13,9 @@ import {
 } from "react";
 import {
   AnimatePresence,
-  animate,
   motion,
   type MotionValue,
   type PanInfo,
-  useAnimationFrame,
   useMotionTemplate,
   useMotionValue,
   useReducedMotion,
@@ -27,12 +26,28 @@ import {
 } from "framer-motion";
 import Image from "next/image";
 import { useTheme } from "next-themes";
-import { Copy, Download, Moon, Sun } from "lucide-react";
+import { Copy, Download, Mail, Moon, Sun } from "lucide-react";
 import { dict, type Lang } from "@/lib/i18n";
 import Dock from "@/components/Dock";
 import Toast, { type ToastData } from "@/components/Toast";
 
 type Dict = (typeof dict)[Lang];
+
+// Umami (analítica, cargada en layout.tsx): cuenta clics y secciones vistas
+declare global {
+  interface Window {
+    umami?: { track: (event: string, data?: Record<string, string>) => void };
+  }
+}
+
+// Secciones del menú del encabezado (id de la <section>, clave del texto en dict.dock)
+const NAV_ITEMS = [
+  { id: "experiencia", key: "experience" },
+  { id: "habilidades", key: "skills" },
+  { id: "certificaciones", key: "certifications" },
+  { id: "proyectos", key: "projects" },
+  { id: "contacto", key: "contact" },
+] as const;
 
 /* ───────────── Datos de certificados ───────────── */
 type CertCat = "industria" | "Mentoria" | "finanzas";
@@ -240,23 +255,33 @@ const EXP_IMAGES = [
   "/experiencia/finance-pet.jpg",
 ];
 
+const EXP_VISIBLE = 2; // puntos visibles antes de "Ver más"
+
+// Tarjeta compacta: imagen más chica, resultado destacado y solo 2 puntos a la vista
 function ExpCard({
   item,
   src,
   flip,
+  labels,
 }: {
   item: Dict["exp"]["items"][number];
   src: string;
   flip: boolean;
+  labels: Pick<Dict["exp"], "more" | "less" | "result">;
 }) {
   const ref = useRef<HTMLDivElement>(null);
+  const listId = useId();
   const [broken, setBroken] = useState(false);
+  const [open, setOpen] = useState(false);
   const { scrollYProgress } = useScroll({ target: ref, offset: ["start end", "end start"] });
   const y = useTransform(scrollYProgress, [0, 1], ["-8%", "8%"]);
-  const tilt = useTilt(5); // un poco más sutil que en proyectos: la imagen es más grande
+  const tilt = useTilt(5);
+  const hidden = item.bullets.length - EXP_VISIBLE;
+  const shown = open ? item.bullets : item.bullets.slice(0, EXP_VISIBLE);
+
   return (
-    <div className="grid items-center gap-8 md:grid-cols-2 md:gap-16">
-      <Reveal className={`[perspective:1200px] ${flip ? "md:order-2" : ""}`}>
+    <div className="grid items-center gap-8 md:grid-cols-5 md:gap-14">
+      <Reveal className={`[perspective:1200px] md:col-span-2 ${flip ? "md:order-2" : ""}`}>
         <motion.div
           ref={ref}
           {...tilt.bind}
@@ -268,7 +293,7 @@ function ExpCard({
                 src={src}
                 alt={item.title}
                 fill
-                sizes="(min-width:768px) 45vw, 100vw"
+                sizes="(min-width:768px) 38vw, 100vw"
                 className="object-cover"
                 onError={() => setBroken(true)}
               />
@@ -277,130 +302,98 @@ function ExpCard({
           <TiltGlare glare={tilt.glare} />
         </motion.div>
       </Reveal>
-      <Reveal delay={0.1}>
+      <Reveal delay={0.1} className="md:col-span-3">
         <p className="text-sm font-medium text-blue-600 dark:text-blue-400">{item.tag}</p>
-        <h3 className="mt-3 text-3xl font-semibold tracking-tight md:text-5xl">{item.title}</h3>
+        <h3 className="mt-2 text-2xl font-semibold tracking-tight md:text-4xl">{item.title}</h3>
         <p className="mt-2 text-neutral-500">{item.org}</p>
-        <p className="mt-6 max-w-lg text-lg leading-relaxed text-neutral-700 dark:text-neutral-300">
+        {item.highlight && (
+          <p className="mt-4 inline-flex flex-wrap items-center gap-x-2 gap-y-1 rounded-2xl border border-emerald-600/25 bg-emerald-500/10 px-4 py-2 text-sm font-medium text-emerald-900 dark:border-emerald-400/30 dark:text-emerald-100">
+            <span className="text-xs font-semibold uppercase tracking-wider text-emerald-700 dark:text-emerald-300">
+              {labels.result}
+            </span>
+            {item.highlight}
+          </p>
+        )}
+        <p className="mt-5 max-w-xl text-base leading-relaxed text-neutral-700 md:text-lg dark:text-neutral-300">
           {item.desc}
         </p>
-        <ul className="mt-5 max-w-lg space-y-3 text-neutral-600 dark:text-neutral-400">
-          {item.bullets.map((b) => (
+        <ul id={listId} className="mt-4 max-w-xl space-y-2.5 text-neutral-600 dark:text-neutral-400">
+          {shown.map((b) => (
             <li key={b} className="flex gap-3">
               <span aria-hidden className="mt-2.5 h-1.5 w-1.5 shrink-0 rounded-full bg-blue-500" />
               {b}
             </li>
           ))}
         </ul>
+        {hidden > 0 && (
+          <button
+            type="button"
+            aria-expanded={open}
+            aria-controls={listId}
+            onClick={() => setOpen((o) => !o)}
+            className="mt-3 rounded-full py-1 text-sm font-medium text-blue-600 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-500 dark:text-blue-400"
+          >
+            {open ? labels.less : `${labels.more} (+${hidden})`}
+          </button>
+        )}
       </Reveal>
     </div>
   );
 }
 
-/* ───────────── Línea infinita de habilidades ───────────── */
-function Marquee({
-  items,
-  label,
-  prev,
-  next,
+/* ───────────── Habilidades ───────────── */
+const SKILLS_VISIBLE = 6; // temas visibles por grupo antes de "Ver todas"
+
+function SkillCard({
+  cat,
+  className,
+  delay,
+  labels,
 }: {
-  items: string[];
-  label: string;
-  prev: string;
-  next: string;
+  cat: Dict["skills"]["cats"][number];
+  className: string;
+  delay: number;
+  labels: Pick<Dict["skills"], "showAll" | "showLess">;
 }) {
-  const reduce = useReducedMotion();
-  const x = useMotionValue(0);
-  const list = useRef<HTMLUListElement>(null);
-  const dragging = useRef(false);
-  const busy = useRef(false);
-  const resumeAt = useRef(0);
-  const loop = [...items, ...items, ...items]; // 3 copias: el salto de reinicio es invisible
-  const hold = (ms: number) => (resumeAt.current = performance.now() + ms);
-
-  // Avance automático de derecha a izquierda (se pausa al interactuar)
-  useAnimationFrame((_, delta) => {
-    const el = list.current;
-    if (!el || dragging.current || busy.current) return;
-    const W = el.scrollWidth / 3;
-    let v = x.get();
-    if (!reduce && performance.now() >= resumeAt.current) v -= delta * 0.04;
-    if (v <= -2 * W) v += W;
-    if (v >= 0) v -= W;
-    if (v !== x.get()) x.set(v);
-  });
-
-  const step = (dir: 1 | -1) => {
-    busy.current = true;
-    hold(2500);
-    animate(x, x.get() + dir * 360, {
-      duration: 0.4,
-      ease: "easeOut",
-      onComplete: () => {
-        busy.current = false;
-      },
-    });
-  };
-
-  const arrow =
-    "absolute top-1/2 z-10 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full border border-black/10 bg-white/70 text-2xl backdrop-blur-xl transition hover:bg-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-500 dark:border-white/15 dark:bg-white/10 dark:hover:bg-white/20";
+  const listId = useId();
+  const [open, setOpen] = useState(false);
+  const extra = cat.items.length - SKILLS_VISIBLE;
+  const shown = open ? cat.items : cat.items.slice(0, SKILLS_VISIBLE);
 
   return (
-    <div
-      className="relative left-1/2 w-screen -translate-x-1/2 py-6"
-      onPointerEnter={(e) => e.pointerType === "mouse" && hold(Infinity)}
-      onPointerLeave={() => hold(800)}
-    >
-      <div
-        role="region"
-        aria-label={label}
-        tabIndex={0}
-        onKeyDown={(e) => {
-          if (e.key === "ArrowLeft") step(1);
-          if (e.key === "ArrowRight") step(-1);
-        }}
-        onFocus={() => hold(Infinity)}
-        onBlur={() => hold(800)}
-        className="overflow-hidden [mask-image:linear-gradient(to_right,transparent,black_10%,black_90%,transparent)] focus-visible:outline-none"
-      >
-        <motion.ul
-          ref={list}
-          style={{ x }}
-          drag="x"
-          dragMomentum={false}
-          dragElastic={0}
-          onDragStart={() => {
-            dragging.current = true;
-          }}
-          onDragEnd={() => {
-            dragging.current = false;
-            hold(2500);
-          }}
-          className="flex w-max cursor-grab select-none active:cursor-grabbing"
+    <Reveal delay={delay} className={`${glass} p-7 ${className}`}>
+      <h3 className="mb-5 text-xl font-semibold tracking-tight">{cat.name}</h3>
+      <ul id={listId} className="flex flex-wrap gap-2">
+        {shown.map((s) => (
+          <motion.li
+            key={s}
+            whileHover={{ scale: 1.06, y: -2 }}
+            transition={{ type: "spring", stiffness: 400, damping: 20 }}
+            className={badge}
+          >
+            {s}
+          </motion.li>
+        ))}
+      </ul>
+      {extra > 0 && (
+        <button
+          type="button"
+          aria-expanded={open}
+          aria-controls={listId}
+          onClick={() => setOpen((o) => !o)}
+          className="mt-4 rounded-full py-1 text-sm font-medium text-blue-600 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-500 dark:text-blue-400"
         >
-          {loop.map((s, i) => (
-            <li
-              key={i}
-              aria-hidden={i >= items.length}
-              className="mr-4 shrink-0 rounded-full border border-black/10 bg-white/70 px-7 py-3 text-lg backdrop-blur-md dark:border-white/15 dark:bg-white/10"
-            >
-              {s}
-            </li>
-          ))}
-        </motion.ul>
-      </div>
-      <button onClick={() => step(1)} aria-label={prev} className={`${arrow} left-4 md:left-8`}>
-        ‹
-      </button>
-      <button onClick={() => step(-1)} aria-label={next} className={`${arrow} right-4 md:right-8`}>
-        ›
-      </button>
-    </div>
+          {open ? labels.showLess : `${labels.showAll} (+${extra})`}
+        </button>
+      )}
+    </Reveal>
   );
 }
 
 /* ───────────── Palabras clave de fondo ───────────── */
-type Slot = { id: number; word: string; x: number; y: number };
+// Palabras de Lean que aparecen y se desvanecen en los BORDES de la pantalla: solo el contorno,
+// medio salidas del borde y una a cada lado como máximo, para decorar sin tapar títulos ni texto.
+type Slot = { id: number; word: string; side: "left" | "right"; y: number };
 
 function FloatingWords({ words }: { words: string[] }) {
   const reduce = useReducedMotion();
@@ -413,14 +406,15 @@ function FloatingWords({ words }: { words: string[] }) {
     const add = () => {
       const id = idRef.current++;
       setSlots((s) => {
-        if (s.length >= 3) return s;
+        const side: Slot["side"] = id % 2 === 0 ? "left" : "right";
+        if (s.some((x) => x.side === side)) return s;
         const free = words.filter((w) => !s.some((x) => x.word === w));
         const word = free[Math.floor(Math.random() * free.length)];
-        return [...s, { id, word, x: 4 + Math.random() * 62, y: 10 + Math.random() * 72 }];
+        return [...s, { id, word, side, y: 12 + Math.random() * 68 }];
       });
-      timers.push(setTimeout(() => setSlots((p) => p.filter((x) => x.id !== id)), 6500));
+      timers.push(setTimeout(() => setSlots((p) => p.filter((x) => x.id !== id)), 8000));
     };
-    const iv = setInterval(add, 2200);
+    const iv = setInterval(add, 3000);
     return () => {
       clearInterval(iv);
       timers.forEach(clearTimeout);
@@ -433,12 +427,17 @@ function FloatingWords({ words }: { words: string[] }) {
         {slots.map((s) => (
           <motion.span
             key={s.id}
-            initial={{ opacity: 0, y: 14 }}
-            animate={{ opacity: 0.12, y: 0 }}
-            exit={{ opacity: 0, y: -10 }}
-            transition={{ duration: 1.6, ease: "easeOut" }}
-            style={{ left: `${s.x}%`, top: `${s.y}%` }}
-            className="absolute whitespace-nowrap text-4xl font-semibold tracking-tight text-neutral-900 md:text-7xl dark:text-white"
+            initial={{ opacity: 0, y: 24 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -24 }}
+            transition={{ duration: 2.4, ease: "easeOut" }}
+            style={{
+              top: `${s.y}%`,
+              WebkitTextStroke: "1px currentColor",
+              WebkitTextFillColor: "transparent",
+              ...(s.side === "left" ? { left: 0, translate: "-42% 0" } : { right: 0, translate: "42% 0" }),
+            }}
+            className="absolute whitespace-nowrap text-5xl font-semibold tracking-tight text-neutral-900/10 md:text-8xl md:text-neutral-900/15 dark:text-white/10 md:dark:text-white/[0.14]"
           >
             {s.word}
           </motion.span>
@@ -593,6 +592,7 @@ function ContactFooter({ t, onCopied }: { t: Dict; onCopied: () => void }) {
           <motion.button
             type="button"
             onClick={copy}
+            data-umami-event="Copiar correo"
             whileHover={{ scale: 1.02 }}
             whileTap={{ scale: 0.97 }}
             transition={{ type: "spring", stiffness: 400, damping: 22 }}
@@ -608,11 +608,24 @@ function ContactFooter({ t, onCopied }: { t: Dict; onCopied: () => void }) {
           </motion.button>
           <p className="relative mt-4 text-sm text-neutral-500">{t.contact.hint}</p>
           <div className="relative mt-10 flex flex-wrap items-center justify-center gap-3">
-            <a href={CV_URL} download className={`${pill} px-5 py-2.5 text-sm`}>
+            <a
+              href={CV_URL}
+              download
+              data-umami-event="Descargar CV"
+              data-umami-event-lugar="contacto"
+              className={`${pill} px-5 py-2.5 text-sm`}
+            >
               <Download aria-hidden className="h-4 w-4" />
               {t.contact.cv}
             </a>
-            <a href={LINKEDIN_URL} target="_blank" rel="noopener noreferrer" className={`${pill} px-5 py-2.5 text-sm`}>
+            <a
+              href={LINKEDIN_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              data-umami-event="LinkedIn"
+              data-umami-event-lugar="contacto"
+              className={`${pill} px-5 py-2.5 text-sm`}
+            >
               <LinkedInIcon className="h-4 w-4 text-[#0A66C2] dark:text-[#4c9be8]" />
               {t.contact.linkedin}
             </a>
@@ -626,112 +639,161 @@ function ContactFooter({ t, onCopied }: { t: Dict; onCopied: () => void }) {
   );
 }
 
-/* ───────────── Proporción de tu video ─────────────
-   Ancho ÷ alto del archivo. Ejemplos: 1920×1080 → 16 / 9 · 1920×960 → 2 · 1920×800 → 2.4
-   (Windows: clic derecho al video → Propiedades → Detalles → "Ancho/Alto del fotograma") */
-const VIDEO_RATIO = 1462 / 770;
+/* ───────────── Hero ───────────── */
+// Tu foto: guárdala en public/foto.jpg y cambia esto a "/foto.jpg". Mientras sea null se muestran tus iniciales.
+const PHOTO_SRC: string | null = null;
 
-/* ───────────── Tamaño final del video ───────────── */
-// Calcula a qué escala y a qué altura debe quedar el video al reducirse:
-// ~75 % del ancho (92 % en celular), pero sin invadir el bloque de texto de abajo.
-function useHeroSizes() {
-  const [s, setS] = useState({ scale: 0.7, y: -120 });
-  useEffect(() => {
-    const calc = () => {
-      const vw = window.innerWidth;
-      const vh = window.innerHeight;
-      const phone = vw < 768;
-      const startW = Math.min(vw, vh * VIDEO_RATIO); // mayor recuadro con la proporción del video
-      const top = 72; // margen superior (debajo del header)
-      const reserve = phone ? 340 : 290; // espacio para frase + nombre + título + flecha
-      const cap = (vh - reserve - top) * VIDEO_RATIO;
-      const endW = Math.max(Math.min(vw * (phone ? 0.92 : 0.75), cap), vw * 0.3);
-      const endH = endW / VIDEO_RATIO;
-      setS({ scale: endW / startW, y: top + endH / 2 - vh / 2 });
-    };
-    calc();
-    window.addEventListener("resize", calc);
-    return () => window.removeEventListener("resize", calc);
-  }, []);
-  return s;
+function scrollToId(id: string) {
+  document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" });
 }
 
-/* ───────────── Hero ───────────── */
-function Hero({ t }: { t: Dict }) {
-  const ref = useRef<HTMLDivElement>(null);
-  const reduce = useReducedMotion();
-  const { scrollYProgress } = useScroll({
-    target: ref,
-    offset: ["start start", "end end"],
-  });
+function Monogram({ className }: { className: string }) {
+  return (
+    <span
+      className={`bg-gradient-to-br from-blue-600 via-violet-600 to-cyan-500 bg-clip-text font-semibold tracking-tighter text-transparent dark:from-blue-400 dark:via-violet-400 dark:to-cyan-300 ${className}`}
+    >
+      AJ
+    </span>
+  );
+}
 
-  const sizes = useHeroSizes();
-  const scale = useTransform(scrollYProgress, [0, 0.55], [1, sizes.scale]);
-  const radius = useTransform(scrollYProgress, [0, 0.55], [0, 40]);
-  const y = useTransform(scrollYProgress, [0, 0.55], [0, sizes.y]);
-  const bgOpacity = useTransform(scrollYProgress, [0, 0.35], [1, 0]); // barras negras iniciales
-  // Bloque final bajo el video: termina antes de que el hero se suelte
-  const outroOpacity = useTransform(scrollYProgress, [0.45, 0.8], [0, 1]);
-  const outroY = useTransform(scrollYProgress, [0.45, 0.8], [40, 0]);
+function PortraitCard({ t }: { t: Dict }) {
+  return (
+    <div className="relative">
+      <div className="relative aspect-[4/5] overflow-hidden rounded-[2rem] border border-black/5 bg-gradient-to-br from-white/80 to-white/30 shadow-sm dark:border-white/10 dark:from-white/10 dark:to-white/[0.02]">
+        {PHOTO_SRC ? (
+          <Image src={PHOTO_SRC} alt={t.hero.photoAlt} fill priority sizes="(min-width:768px) 30vw, 80vw" className="object-cover" />
+        ) : (
+          <div aria-hidden className="flex h-full items-center justify-center">
+            <div className="absolute inset-0 text-black/[0.07] [background-image:radial-gradient(currentColor_1px,transparent_1px)] [background-size:22px_22px] dark:text-white/[0.08]" />
+            <Monogram className="relative text-[9rem] leading-none" />
+          </div>
+        )}
+      </div>
+      {t.hero.chips.map((c, i) => (
+        <div
+          key={c.main}
+          className={`absolute flex flex-col gap-0.5 rounded-2xl border border-black/5 bg-white/85 px-4 py-3 shadow-xl shadow-black/10 backdrop-blur-xl dark:border-white/10 dark:bg-neutral-900/85 dark:shadow-black/40 ${
+            i === 0 ? "-left-10 bottom-10" : "-right-6 top-10"
+          }`}
+        >
+          <span className="text-xs text-neutral-500 dark:text-neutral-400">{c.top}</span>
+          <span className="text-sm font-semibold">{c.main}</span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function Hero({ t }: { t: Dict }) {
+  const reduce = useReducedMotion();
+  // Entrada escalonada al cargar (sin animación si el sistema pide reducir movimiento)
+  const enter = (i: number) =>
+    reduce
+      ? {}
+      : {
+          initial: { opacity: 0, y: 24 },
+          animate: { opacity: 1, y: 0 },
+          transition: { duration: 0.7, ease: [0.22, 1, 0.36, 1] as const, delay: 0.08 * i },
+        };
+  const btn =
+    "inline-flex h-12 items-center gap-2.5 rounded-full px-6 text-[15px] font-medium transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500";
 
   return (
-    <section id="inicio" ref={ref} className="relative h-[200vh]">
-      <div className="sticky top-0 flex h-screen items-center justify-center overflow-hidden">
-        {/* Fondo negro inicial (barras si la pantalla no es 16:9); se desvanece al hacer scroll */}
-        <motion.div aria-hidden style={{ opacity: bgOpacity }} className="absolute inset-0 bg-black" />
+    <section id="inicio" className="relative flex min-h-[100svh] items-center overflow-hidden pb-12 pt-28 md:pt-24">
+      <div aria-hidden className="pointer-events-none absolute inset-0">
+        <div className="absolute -left-48 -top-48 h-[44rem] w-[44rem] rounded-full bg-blue-500/20 blur-3xl" />
+        <div className="absolute -right-48 top-1/4 h-[40rem] w-[40rem] rounded-full bg-violet-500/20 blur-3xl" />
+      </div>
 
-        {/* Video completo, sin recortar: public/hero.mp4 (y opcional public/hero-poster.jpg) */}
-        <motion.div
-          style={{
-            scale,
-            borderRadius: radius,
-            y,
-            aspectRatio: VIDEO_RATIO,
-            width: `min(100vw, calc(100svh * ${VIDEO_RATIO}))`,
-          }}
-          className="relative origin-center overflow-hidden bg-neutral-900 shadow-2xl"
-        >
-          <video
-            autoPlay
-            muted
-            loop
-            playsInline
-            preload="metadata"
-            poster="/hero-poster.jpg"
-            className="absolute inset-0 h-full w-full object-contain"
-          >
-            <source src="/hero.mp4" type="video/mp4" />
-          </video>
-        </motion.div>
+      <div className="relative z-10 mx-auto w-full max-w-6xl px-6">
+        <div className="grid items-center gap-12 md:grid-cols-[1.45fr_1fr] md:gap-16">
+          <div>
+            <motion.div {...enter(0)} className="flex items-center gap-4">
+              <span className="relative flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-full border border-black/5 bg-white/70 md:hidden dark:border-white/10 dark:bg-white/10">
+                {PHOTO_SRC ? (
+                  <Image src={PHOTO_SRC} alt={t.hero.photoAlt} fill priority sizes="64px" className="object-cover" />
+                ) : (
+                  <Monogram className="text-2xl" />
+                )}
+              </span>
+              <span className="inline-flex items-center gap-2.5 rounded-full border border-emerald-600/25 bg-emerald-500/10 px-4 py-1.5 text-sm font-medium text-emerald-900 dark:border-emerald-400/30 dark:text-emerald-100">
+                <span aria-hidden className="h-2 w-2 shrink-0 rounded-full bg-emerald-500" />
+                <span className="md:hidden">{t.hero.statusShort}</span>
+                <span className="hidden md:inline">{t.hero.status}</span>
+              </span>
+            </motion.div>
+            <motion.p {...enter(1)} className="mt-7 text-sm font-medium tracking-wide text-neutral-500 md:text-base dark:text-neutral-400">
+              {t.hero.kicker}
+            </motion.p>
+            <motion.h1 {...enter(2)} className="mt-2 text-5xl font-semibold leading-[1.02] tracking-tight md:text-7xl">
+              {t.hero.name}
+            </motion.h1>
+            <motion.p
+              {...enter(3)}
+              className="mt-5 bg-gradient-to-r from-blue-600 via-violet-600 to-cyan-500 bg-clip-text text-2xl font-semibold leading-tight tracking-tight text-transparent md:text-4xl dark:from-blue-400 dark:via-violet-400 dark:to-cyan-300"
+            >
+              {t.hero.headline}
+            </motion.p>
+            <motion.p {...enter(4)} className="mt-5 max-w-xl text-base leading-relaxed text-neutral-600 md:text-lg dark:text-neutral-300">
+              {t.hero.intro}
+            </motion.p>
+            <motion.div {...enter(5)} className="mt-8 flex flex-wrap items-center gap-3">
+              <a
+                href={CV_URL}
+                download
+                data-umami-event="Descargar CV"
+                data-umami-event-lugar="portada"
+                className={`${btn} bg-neutral-900 text-white hover:bg-neutral-700 dark:bg-white dark:text-neutral-900 dark:hover:bg-neutral-200`}
+              >
+                <Download aria-hidden className="h-4 w-4" />
+                {t.hero.cv}
+              </a>
+              <a
+                href="#contacto"
+                data-umami-event="Contactar"
+                onClick={(e) => {
+                  e.preventDefault();
+                  scrollToId("contacto");
+                }}
+                className={`${btn} ${pill}`}
+              >
+                <Mail aria-hidden className="h-4 w-4" />
+                {t.hero.contact}
+              </a>
+              {/* En celular LinkedIn ya está en el encabezado: aquí solo desde tablet */}
+              <span className="hidden sm:contents">
+                <a
+                  href={LINKEDIN_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  aria-label={t.nav.linkedinLabel}
+                  data-umami-event="LinkedIn"
+                  data-umami-event-lugar="portada"
+                  className={`${pill} h-12 w-12 justify-center`}
+                >
+                  <LinkedInIcon className="h-5 w-5 text-[#0A66C2] dark:text-[#4c9be8]" />
+                </a>
+              </span>
+            </motion.div>
+          </div>
 
-        <motion.div
-          style={{ opacity: outroOpacity, y: outroY }}
-          className="absolute inset-x-0 bottom-[4vh] z-10 flex flex-col items-center px-6 text-center"
+          <motion.div {...enter(3)} className="mx-auto hidden w-full max-w-sm md:block">
+            <PortraitCard t={t} />
+          </motion.div>
+        </div>
+
+        <motion.dl
+          {...enter(6)}
+          className="mt-12 grid grid-cols-2 gap-px overflow-hidden rounded-3xl border border-black/5 bg-black/5 md:mt-16 md:grid-cols-4 dark:border-white/10 dark:bg-white/10"
         >
-          <p className="text-lg font-medium tracking-tight text-neutral-500 md:text-2xl dark:text-neutral-400">
-            {t.hero.caption}
-          </p>
-          <h1 className="mt-4 text-4xl font-semibold tracking-tight md:text-7xl">{t.hero.name}</h1>
-          <p className="mt-3 max-w-3xl text-base text-neutral-600 md:text-xl dark:text-neutral-300">
-            {t.hero.role}
-          </p>
-          <motion.svg
-            aria-hidden
-            width="28"
-            height="28"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1.8"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            animate={reduce ? undefined : { y: [0, 8, 0], opacity: [0.4, 1, 0.4] }}
-            transition={{ duration: 1.8, repeat: Infinity, ease: "easeInOut" }}
-            className="mt-5 text-neutral-500"
-          >
-            <path d="M6 9l6 6 6-6" />
-          </motion.svg>
-        </motion.div>
+          {t.hero.stats.map((s) => (
+            <div key={s.label} className="flex flex-col-reverse justify-end gap-1.5 bg-[#f5f5f7]/90 p-5 md:p-7 dark:bg-[#0b0b0e]/90">
+              <dt className="text-xs leading-snug text-neutral-500 md:text-sm dark:text-neutral-400">{s.label}</dt>
+              <dd className="text-2xl font-semibold tracking-tight md:text-4xl">{s.value}</dd>
+            </div>
+          ))}
+        </motion.dl>
       </div>
     </section>
   );
@@ -797,37 +859,95 @@ export default function Page() {
       im.src = visible[(openIdx + d + n) % n].file;
     });
   }, [openIdx, n, visible]);
-   const spans = ["md:col-span-3", "md:col-span-3", "md:col-span-3", "md:col-span-3", "md:col-span-6"];
-   
+  // Hasta qué sección baja la gente: un evento por sección, la primera vez que su inicio entra en pantalla
+  useEffect(() => {
+    const seen = new Set<string>();
+    const io = new IntersectionObserver(
+      (entries) =>
+        entries.forEach((e) => {
+          if (e.isIntersecting && !seen.has(e.target.id)) {
+            seen.add(e.target.id);
+            window.umami?.track("Sección vista", { seccion: e.target.id });
+          }
+        }),
+      { rootMargin: "0px 0px -40% 0px" }
+    );
+    NAV_ITEMS.forEach(({ id }) => {
+      const el = document.getElementById(id);
+      if (el) io.observe(el);
+    });
+    return () => io.disconnect();
+  }, []);
+
+  const spans = ["md:col-span-3", "md:col-span-3", "md:col-span-3", "md:col-span-3", "md:col-span-6"];
+
   return (
     <main className="relative min-h-screen overflow-x-clip bg-[#f5f5f7] text-neutral-900 antialiased dark:bg-black dark:text-neutral-100">
       <FloatingWords words={t.words} />
 
-      <header className="fixed inset-x-0 top-0 z-50 flex items-center justify-between px-5 py-4">
-        <span className="text-sm font-semibold tracking-tight">AJA</span>
-        <div className="flex items-center gap-2">
-          <a href={CV_URL} download aria-label={t.nav.cvLabel} title={t.nav.cvLabel} className={`${pill} px-3 py-1.5 text-sm`}>
-            <Download aria-hidden className="h-4 w-4" />
-            {t.nav.cv}
-          </a>
+      {/* Encabezado con fondo difuminado: el contenido ya no pasa por debajo de los botones */}
+      <header className="fixed inset-x-0 top-0 z-50 border-b border-black/5 bg-[#f5f5f7]/70 backdrop-blur-xl dark:border-white/5 dark:bg-black/55">
+        <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-4 px-5">
           <a
-            href={LINKEDIN_URL}
-            target="_blank"
-            rel="noopener noreferrer"
-            aria-label={t.nav.linkedinLabel}
-            title={t.nav.linkedinLabel}
-            className={`${pill} h-[34px] w-[34px] justify-center`}
+            href="#inicio"
+            onClick={(e) => {
+              e.preventDefault();
+              window.scrollTo({ top: 0, behavior: "smooth" });
+            }}
+            className="rounded text-sm font-semibold tracking-tight focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-500"
           >
-            <LinkedInIcon className="h-4 w-4 text-[#0A66C2] dark:text-[#4c9be8]" />
+            AJA
           </a>
-          <ThemeToggle labels={t.nav} />
-          <button
-            onClick={() => setLang(lang === "es" ? "en" : "es")}
-            aria-label={t.nav.toggleLabel}
-            className="rounded-full border border-black/10 bg-white/60 px-4 py-1.5 text-sm font-medium backdrop-blur-xl transition hover:bg-white/90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-500 dark:border-white/15 dark:bg-white/10 dark:hover:bg-white/20"
-          >
-            {t.nav.toggle}
-          </button>
+          {/* Menú de secciones en pantallas grandes (en celular y tablet está la barra de abajo) */}
+          <nav aria-label={t.dock.label} className="hidden items-center gap-7 text-sm lg:flex">
+            {NAV_ITEMS.map(({ id, key }) => (
+              <a
+                key={id}
+                href={`#${id}`}
+                onClick={(e) => {
+                  e.preventDefault();
+                  scrollToId(id);
+                }}
+                className="rounded text-neutral-600 transition hover:text-neutral-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-500 dark:text-neutral-300 dark:hover:text-white"
+              >
+                {t.dock[key]}
+              </a>
+            ))}
+          </nav>
+          <div className="flex items-center gap-2">
+            <a
+              href={CV_URL}
+              download
+              aria-label={t.nav.cvLabel}
+              title={t.nav.cvLabel}
+              data-umami-event="Descargar CV"
+              data-umami-event-lugar="encabezado"
+              className={`${pill} px-3 py-1.5 text-sm`}
+            >
+              <Download aria-hidden className="h-4 w-4" />
+              {t.nav.cv}
+            </a>
+            <a
+              href={LINKEDIN_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label={t.nav.linkedinLabel}
+              title={t.nav.linkedinLabel}
+              data-umami-event="LinkedIn"
+              data-umami-event-lugar="encabezado"
+              className={`${pill} h-[34px] w-[34px] justify-center`}
+            >
+              <LinkedInIcon className="h-4 w-4 text-[#0A66C2] dark:text-[#4c9be8]" />
+            </a>
+            <ThemeToggle labels={t.nav} />
+            <button
+              onClick={() => setLang(lang === "es" ? "en" : "es")}
+              aria-label={t.nav.toggleLabel}
+              className="rounded-full border border-black/10 bg-white/60 px-4 py-1.5 text-sm font-medium backdrop-blur-xl transition hover:bg-white/90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-500 dark:border-white/15 dark:bg-white/10 dark:hover:bg-white/20"
+            >
+              {t.nav.toggle}
+            </button>
+          </div>
         </div>
       </header>
 
@@ -841,41 +961,27 @@ export default function Page() {
 
         <div className="relative z-10 mx-auto max-w-6xl px-6">
           {/* Experiencia */}
-          <section id="experiencia" className="pb-32 pt-24">
+          <section id="experiencia" className="scroll-mt-16 pb-20 pt-16 md:pb-28 md:pt-20">
             <SectionTitle>{t.exp.title}</SectionTitle>
-            <div className="space-y-24 md:space-y-32">
+            <div className="space-y-16 md:space-y-24">
               {t.exp.items.map((p, i) => (
-                <ExpCard key={p.title} item={p} src={EXP_IMAGES[i]} flip={i % 2 === 1} />
+                <ExpCard key={p.title} item={p} src={EXP_IMAGES[i]} flip={i % 2 === 1} labels={t.exp} />
               ))}
             </div>
           </section>
 
-          {/* Habilidades — bento de badges */}
-          <section id="habilidades" className="py-32">
+          {/* Habilidades — bento con los 6 temas principales por grupo */}
+          <section id="habilidades" className="scroll-mt-16 py-20 md:py-28">
             <SectionTitle>{t.skills.title}</SectionTitle>
             <div className="grid gap-4 md:grid-cols-6">
               {t.skills.cats.map((c, i) => (
-                <Reveal key={c.name} delay={i * 0.06} className={`${glass} p-7 ${spans[i]}`}>
-                  <h3 className="mb-5 text-xl font-semibold tracking-tight">{c.name}</h3>
-                  <ul className="flex flex-wrap gap-2">
-                    {c.items.map((s) => (
-                      <motion.li
-                        key={s}
-                        whileHover={{ scale: 1.06, y: -2 }}
-                        transition={{ type: "spring", stiffness: 400, damping: 20 }}
-                        className={badge}
-                      >
-                        {s}
-                      </motion.li>
-                    ))}
-                  </ul>
-                </Reveal>
+                <SkillCard key={c.name} cat={c} className={spans[i]} delay={i * 0.06} labels={t.skills} />
               ))}
             </div>
           </section>
 
           {/* Certificaciones — tabs + lightbox */}
-          <section id="certificaciones" className="py-32">
+          <section id="certificaciones" className="scroll-mt-16 py-20 md:py-28">
             <SectionTitle>{t.learn.title}</SectionTitle>
             <Reveal>
               <p className="mb-6 text-neutral-500">
@@ -941,13 +1047,8 @@ export default function Page() {
             </AnimatePresence>
           </section>
 
-          {/* Habilidades en movimiento */}
-          <section className="py-24">
-            <Marquee items={t.marquee} label={t.skills.title} prev={t.nav.prev} next={t.nav.next} />
-          </section>
-
           {/* Próximos proyectos */}
-          <section id="proyectos" className="py-32">
+          <section id="proyectos" className="scroll-mt-16 py-20 md:py-28">
             <div className="mb-12 flex items-end justify-between gap-4">
               <Reveal>
                 <h2 className="text-4xl font-semibold tracking-tight md:text-6xl">{t.blog.title}</h2>

@@ -32,7 +32,7 @@ const ITEMS: { id: string; key: Exclude<keyof DockLabels, "label">; Icon: Lucide
   { id: "contacto", key: "contact", Icon: Mail },
 ];
 
-const BASE = 40; // tamaño del icono en reposo (px)
+const BASE = 44; // tamaño del icono en reposo (px); 44 = mínimo cómodo para el dedo
 const MAX = 56; // tamaño máximo bajo el cursor
 const RANGE = 120; // distancia (px) a la que deja de afectar la ampliación
 
@@ -96,7 +96,7 @@ function DockIcon({
         }`}
       />
 
-      {/* Tooltip: arriba en escritorio, abajo en móvil (el dock está arriba) */}
+      {/* Tooltip: arriba del icono (el dock está abajo de la pantalla) */}
       <AnimatePresence>
         {hover && (
           <motion.span
@@ -105,7 +105,7 @@ function DockIcon({
             animate={{ opacity: 1, scale: 1 }}
             exit={{ opacity: 0, scale: 0.9 }}
             transition={{ duration: 0.15 }}
-            className="pointer-events-none absolute left-1/2 top-full mt-3 -translate-x-1/2 whitespace-nowrap rounded-lg bg-neutral-900/85 px-2.5 py-1 text-xs font-medium text-white backdrop-blur-md md:top-auto md:bottom-full md:mt-0 md:mb-3 dark:bg-white/90 dark:text-neutral-900"
+            className="pointer-events-none absolute bottom-full left-1/2 mb-3 -translate-x-1/2 whitespace-nowrap rounded-lg bg-neutral-900/85 px-2.5 py-1 text-xs font-medium text-white backdrop-blur-md dark:bg-white/90 dark:text-neutral-900"
           >
             {label}
           </motion.span>
@@ -140,10 +140,11 @@ export default function Dock({ labels }: { labels: DockLabels }) {
     };
   }, []);
 
+  // Abajo en celular y tablet; en pantallas grandes el menú está en el encabezado
   return (
     <nav
       aria-label={labels.label}
-      className="fixed left-1/2 top-[4.25rem] z-40 -translate-x-1/2 md:bottom-6 md:top-auto"
+      className="fixed bottom-4 left-1/2 z-40 -translate-x-1/2 lg:hidden"
     >
       <motion.ul
         onMouseMove={(e) => mouseX.set(e.clientX)}
