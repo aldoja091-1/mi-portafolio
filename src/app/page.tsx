@@ -27,7 +27,7 @@ import {
 } from "framer-motion";
 import Image from "next/image";
 import { useTheme } from "next-themes";
-import { Copy, Moon, Sun } from "lucide-react";
+import { Copy, Download, Moon, Sun } from "lucide-react";
 import { dict, type Lang } from "@/lib/i18n";
 import Dock from "@/components/Dock";
 import Toast, { type ToastData } from "@/components/Toast";
@@ -36,6 +36,7 @@ type Dict = (typeof dict)[Lang];
 
 /* ───────────── Datos de certificados ───────────── */
 type CertCat = "industria" | "Mentoria" | "finanzas";
+type CertTab = "destacadas" | CertCat;
 // code: código de validación impreso en el diploma (cursos SYS Desarrollo Profesional)
 type Cert = { title: string; file: string; cat: CertCat; code?: string };
 
@@ -97,7 +98,22 @@ const certificados: Cert[] = [
   { title: "Valuación de empresas", file: "/certificados/valuacion-de-empresas.jpg", cat: "finanzas" },
 ];
 
-const TABS: CertCat[] = ["industria", "Mentoria", "finanzas"];
+const TABS: CertTab[] = ["destacadas", "industria", "Mentoria", "finanzas"];
+
+// Las 6 más relevantes para procesos, calidad y mejora continua (en este orden)
+const DESTACADAS = [
+  "/certificados/yellow-belt.jpg",
+  "/certificados/iso9001.jpg",
+  "/certificados/lean-manufacturing.jpg",
+  "/certificados/8d.jpg",
+  "/certificados/7-herramientas.jpg",
+  "/certificados/powerbi.jpg",
+];
+const destacadas = DESTACADAS.map((f) => {
+  const c = certificados.find((x) => x.file === f);
+  if (!c) throw new Error(`Certificado destacado no encontrado: ${f}`);
+  return c;
+});
 
 /* ───────────── Utilidades ───────────── */
 const glass =
@@ -221,6 +237,7 @@ const EXP_IMAGES = [
   "/experiencia/automatizacion.jpg",
   "/experiencia/mantenimiento.jpg",
   "/experiencia/trading-bot.jpg",
+  "/experiencia/finance-pet.jpg",
 ];
 
 function ExpCard({
@@ -433,15 +450,8 @@ function FloatingWords({ words }: { words: string[] }) {
 
 /* ───────────── Próximos proyectos ───────────── */
 // Imágenes en public/proyectos/ — el orden coincide con blog.cases en i18n.ts
-const PROJECT_IMAGES = [
-  "/proyectos/green-belt.jpg",
-  "/proyectos/8-desperdicios.jpg",
-  "/proyectos/kanban.jpg",
-  "/proyectos/lean.jpg",
-  "/proyectos/gesinv.jpg",
-  "/proyectos/ppap.jpg",
-];
-const PROJECT_SPANS = ["md:col-span-2 md:row-span-2", "", "", "md:col-span-2", "", "md:col-span-2"];
+const PROJECT_IMAGES = ["/proyectos/green-belt.jpg", "/proyectos/ppap.jpg"];
+const PROJECT_SPANS = ["md:col-span-2 md:row-span-2", "md:col-span-2 md:row-span-2"];
 
 function ProjectTile({
   src,
@@ -545,6 +555,20 @@ function ThemeToggle({ labels }: { labels: Dict["nav"] }) {
 
 /* ───────────── Contacto ───────────── */
 const EMAIL = "justo-alonso@hotmail.com";
+const CV_URL = "/cv/CV_Aldo_Justo_Alonso.pdf";
+const LINKEDIN_URL = "https://www.linkedin.com/in/aldo-jus/";
+
+// Logo de LinkedIn (lucide ya no trae íconos de marcas)
+function LinkedInIcon({ className }: { className?: string }) {
+  return (
+    <svg aria-hidden viewBox="0 0 24 24" fill="currentColor" className={className}>
+      <path d="M20.45 20.45h-3.56v-5.57c0-1.33-.02-3.04-1.85-3.04-1.85 0-2.14 1.45-2.14 2.94v5.67H9.35V9h3.41v1.56h.05c.48-.9 1.64-1.85 3.37-1.85 3.6 0 4.27 2.37 4.27 5.46v6.28zM5.34 7.43a2.06 2.06 0 1 1 0-4.13 2.06 2.06 0 0 1 0 4.13zM7.12 20.45H3.56V9h3.56v11.45zM22.22 0H1.77C.79 0 0 .77 0 1.73v20.54C0 23.23.79 24 1.77 24h20.45c.98 0 1.78-.77 1.78-1.73V1.73C24 .77 23.2 0 22.22 0z" />
+    </svg>
+  );
+}
+
+const pill =
+  "inline-flex items-center gap-2 rounded-full border border-black/10 bg-white/60 font-medium backdrop-blur-xl transition hover:bg-white/90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-500 dark:border-white/15 dark:bg-white/10 dark:hover:bg-white/20";
 
 function ContactFooter({ t, onCopied }: { t: Dict; onCopied: () => void }) {
   const copy = async () => {
@@ -583,6 +607,16 @@ function ContactFooter({ t, onCopied }: { t: Dict; onCopied: () => void }) {
             />
           </motion.button>
           <p className="relative mt-4 text-sm text-neutral-500">{t.contact.hint}</p>
+          <div className="relative mt-10 flex flex-wrap items-center justify-center gap-3">
+            <a href={CV_URL} download className={`${pill} px-5 py-2.5 text-sm`}>
+              <Download aria-hidden className="h-4 w-4" />
+              {t.contact.cv}
+            </a>
+            <a href={LINKEDIN_URL} target="_blank" rel="noopener noreferrer" className={`${pill} px-5 py-2.5 text-sm`}>
+              <LinkedInIcon className="h-4 w-4 text-[#0A66C2] dark:text-[#4c9be8]" />
+              {t.contact.linkedin}
+            </a>
+          </div>
         </div>
       </Reveal>
       <p className="mt-12 text-center text-sm text-neutral-500">
@@ -713,7 +747,7 @@ const slide = {
 
 export default function Page() {
   const [lang, setLang] = useState<Lang>("es");
-  const [tab, setTab] = useState<CertCat>("industria");
+  const [tab, setTab] = useState<CertTab>("destacadas");
   const [openIdx, setOpenIdx] = useState<number | null>(null);
   const [dir, setDir] = useState(0);
   const [toast, setToast] = useState<ToastData>(null);
@@ -721,7 +755,10 @@ export default function Page() {
   const t = dict[lang];
 
   // Certificados de la pestaña activa: el visor navega solo dentro de esta lista
-  const visible = useMemo(() => certificados.filter((c) => c.cat === tab), [tab]);
+  const visible = useMemo(
+    () => (tab === "destacadas" ? destacadas : certificados.filter((c) => c.cat === tab)),
+    [tab],
+  );
   const n = visible.length;
   const isOpen = openIdx !== null;
   const active = openIdx === null ? null : visible[openIdx];
@@ -769,6 +806,20 @@ export default function Page() {
       <header className="fixed inset-x-0 top-0 z-50 flex items-center justify-between px-5 py-4">
         <span className="text-sm font-semibold tracking-tight">AJA</span>
         <div className="flex items-center gap-2">
+          <a href={CV_URL} download aria-label={t.nav.cvLabel} title={t.nav.cvLabel} className={`${pill} px-3 py-1.5 text-sm`}>
+            <Download aria-hidden className="h-4 w-4" />
+            {t.nav.cv}
+          </a>
+          <a
+            href={LINKEDIN_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label={t.nav.linkedinLabel}
+            title={t.nav.linkedinLabel}
+            className={`${pill} h-[34px] w-[34px] justify-center`}
+          >
+            <LinkedInIcon className="h-4 w-4 text-[#0A66C2] dark:text-[#4c9be8]" />
+          </a>
           <ThemeToggle labels={t.nav} />
           <button
             onClick={() => setLang(lang === "es" ? "en" : "es")}
@@ -870,7 +921,9 @@ export default function Page() {
                     ? "grid max-h-[34rem] grid-cols-2 gap-3 overflow-y-auto pr-2 md:grid-cols-4 lg:grid-cols-5"
                     : tab === "industria"
                       ? "grid max-h-[34rem] gap-4 overflow-y-auto pr-2 sm:grid-cols-2 lg:grid-cols-4"
-                      : "grid gap-4 sm:grid-cols-2 lg:grid-cols-4"
+                      : tab === "destacadas"
+                        ? "grid gap-4 sm:grid-cols-2 lg:grid-cols-3"
+                        : "grid gap-4 sm:grid-cols-2 lg:grid-cols-4"
                 }
               >
                 {visible.map((c, i) => (
