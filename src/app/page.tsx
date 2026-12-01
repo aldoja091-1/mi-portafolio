@@ -36,7 +36,8 @@ type Dict = (typeof dict)[Lang];
 
 /* ───────────── Datos de certificados ───────────── */
 type CertCat = "industria" | "Mentoria" | "finanzas";
-type Cert = { title: string; file: string; cat: CertCat };
+// code: código de validación impreso en el diploma (cursos SYS Desarrollo Profesional)
+type Cert = { title: string; file: string; cat: CertCat; code?: string };
 
 const certificados: Cert[] = [
   // Industria
@@ -46,11 +47,26 @@ const certificados: Cert[] = [
   { title: "Yellow Belt", file: "/certificados/yellow-belt.jpg", cat: "industria" },
   { title: "Gestión de Proyectos y Fundamentos de Metodología Agile", file: "/certificados/agile.jpg", cat: "industria" },
   { title: "Power BI", file: "/certificados/powerbi.jpg", cat: "industria" },
-  { title: "ISO 9001:2015 Auditor Interno con DC-3", file: "/certificados/iso9001.jpg", cat: "industria" },
-  { title: "Sistema Andon", file: "/certificados/andon.jpg", cat: "industria" },
-  { title: "POKA YOKE", file: "/certificados/poka-yoke.jpg", cat: "industria" },
-  { title: "Metodología SCRUM", file: "/certificados/scrum.jpg", cat: "industria" },
-  { title: "7 Herramientas de Calidad", file: "/certificados/7-herramientas.jpg", cat: "industria" },
+  { title: "ISO 9001:2015 Auditor Interno con DC-3", file: "/certificados/iso9001.jpg", cat: "industria", code: "102-544" },
+  { title: "Sistema Andon", file: "/certificados/andon.jpg", cat: "industria", code: "83-113" },
+  { title: "POKA YOKE", file: "/certificados/poka-yoke.jpg", cat: "industria", code: "82-143" },
+  { title: "Metodología SCRUM", file: "/certificados/scrum.jpg", cat: "industria", code: "110-38" },
+  { title: "7 Herramientas de Calidad", file: "/certificados/7-herramientas.jpg", cat: "industria", code: "81-441" },
+  { title: "Lean Manufacturing", file: "/certificados/lean-manufacturing.jpg", cat: "industria", code: "42-363" },
+  { title: "Inventarios", file: "/certificados/inventarios.jpg", cat: "industria", code: "111-356" },
+  { title: "Hoshin Kanri – Planeación Estratégica", file: "/certificados/hoshin-kanri.jpg", cat: "industria", code: "91-136" },
+  { title: "Solución de Problemas 8 D’s", file: "/certificados/8d.jpg", cat: "industria", code: "92-243" },
+  { title: "Metodología 5’S", file: "/certificados/5s.jpg", cat: "industria", code: "73-308" },
+  { title: "Historia de la Economía y Manufactura", file: "/certificados/historia-economia-manufactura.jpg", cat: "industria", code: "41-77" },
+  { title: "Toyota Production System", file: "/certificados/toyota-production-system.jpg", cat: "industria", code: "48-203" },
+  { title: "Los 8 Desperdicios", file: "/certificados/8-desperdicios.jpg", cat: "industria", code: "44-207" },
+  { title: "Kanban", file: "/certificados/kanban.jpg", cat: "industria", code: "45-252" },
+  { title: "Trabajo Estándar", file: "/certificados/trabajo-estandar.jpg", cat: "industria", code: "410-182" },
+  { title: "TPM – Mantenimiento Total Productivo", file: "/certificados/tpm.jpg", cat: "industria", code: "51-491" },
+  { title: "OEE", file: "/certificados/oee.jpg", cat: "industria", code: "74-186" },
+  { title: "SMED", file: "/certificados/smed.jpg", cat: "industria", code: "46-291" },
+  { title: "Value Stream Mapping", file: "/certificados/value-stream-mapping.jpg", cat: "industria", code: "411-263" },
+  { title: "Kaizen – Mejora Continua", file: "/certificados/kaizen.jpg", cat: "industria", code: "72-314" },
   // Mentoría
   { title: "Constancia Formación Inicial de Lobomentoría", file: "/certificados/constancia-formacion-inicial-de-lobomentoria.jpg", cat: "Mentoria" },
   { title: "Tutoría y Mentoría", file: "/certificados/tutoria.jpg", cat: "Mentoria" },
@@ -122,7 +138,7 @@ function SectionTitle({ children }: { children: ReactNode }) {
   );
 }
 
-function Thumb({ cert, onOpen }: { cert: Cert; onOpen: () => void }) {
+function Thumb({ cert, codeLabel, onOpen }: { cert: Cert; codeLabel: string; onOpen: () => void }) {
   const [broken, setBroken] = useState(false);
   return (
     <button
@@ -142,6 +158,11 @@ function Thumb({ cert, onOpen }: { cert: Cert; onOpen: () => void }) {
       )}
       <span className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/75 to-transparent p-3 text-left text-xs font-medium text-white">
         {cert.title}
+        {cert.code && (
+          <span className="mt-0.5 block font-normal text-white/70">
+            {codeLabel}: <span className="font-mono">{cert.code}</span>
+          </span>
+        )}
       </span>
     </button>
   );
@@ -847,13 +868,16 @@ export default function Page() {
                 className={
                   tab === "finanzas"
                     ? "grid max-h-[34rem] grid-cols-2 gap-3 overflow-y-auto pr-2 md:grid-cols-4 lg:grid-cols-5"
-                    : "grid gap-4 sm:grid-cols-2 lg:grid-cols-4"
+                    : tab === "industria"
+                      ? "grid max-h-[34rem] gap-4 overflow-y-auto pr-2 sm:grid-cols-2 lg:grid-cols-4"
+                      : "grid gap-4 sm:grid-cols-2 lg:grid-cols-4"
                 }
               >
                 {visible.map((c, i) => (
                   <Thumb
                     key={c.file}
                     cert={c}
+                    codeLabel={t.learn.code}
                     onOpen={() => {
                       setDir(0);
                       setOpenIdx(i);
@@ -951,7 +975,15 @@ export default function Page() {
               >
                 ✕ {t.learn.close}
               </button>
-              <p className="absolute -bottom-10 inset-x-0 text-center text-sm text-white">{active.title}</p>
+              <p className="absolute -bottom-10 inset-x-0 text-center text-sm text-white">
+                {active.title}
+                {active.code && (
+                  <span className="text-white/70">
+                    {" · "}
+                    {t.learn.code}: <span className="font-mono">{active.code}</span>
+                  </span>
+                )}
+              </p>
             </motion.div>
 
             {n > 1 && (
